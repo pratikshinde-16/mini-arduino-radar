@@ -89,7 +89,7 @@ The display shows a 40 cm range. Objects appear as fading red echoes.
 
 ## Team
 
-Pratik, Parth, Pratik, Piyush, Pranav and Pranav, CE / B, NMIET.
+Pratik.
 
 ## Acknowledgements
 
