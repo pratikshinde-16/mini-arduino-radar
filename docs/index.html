@@ -1,0 +1,1903 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mini Arduino Radar System — 3D Interactive Presentation</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Orbitron:wght@600;700;800;900&display=swap" rel="stylesheet" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    :root {
+      --bg-deep: #040b12;
+      --neon-green: #22ff99;
+      --neon-cyan: #22d3ee;
+      --neon-red: #ff2e55;
+      --neon-amber: #fbbf24;
+      --card-bg: rgba(7, 20, 31, 0.72);
+      --card-border: rgba(34, 255, 153, 0.22);
+      --card-border-hover: rgba(34, 255, 153, 0.58);
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 45%, #071926 0%, #030910 70%, #02060b 100%);
+      color: var(--text-main);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      user-select: none;
+    }
+
+    /* 3D Background Canvas */
+    #bg-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+      display: block;
+    }
+
+    /* Subtle CRT / HUD Vignette */
+    .vignette {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      background: radial-gradient(circle at center, transparent 48%, rgba(2, 6, 12, 0.62) 100%);
+    }
+
+    /* Presentation Stage */
+    #stage {
+      position: fixed;
+      inset: 0;
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 36px 56px 96px 56px;
+      pointer-events: none;
+    }
+
+    .slide {
+      position: absolute;
+      width: min(1160px, calc(100vw - 96px));
+      max-height: calc(100vh - 140px);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      opacity: 0;
+      visibility: hidden;
+      transform: translateY(24px) scale(0.985);
+      filter: blur(6px);
+      transition: opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1),
+                  transform 0.6s cubic-bezier(0.22, 1, 0.36, 1),
+                  filter 0.55s ease,
+                  visibility 0.55s;
+      pointer-events: none;
+    }
+
+    .slide.active {
+      opacity: 1;
+      visibility: visible;
+      transform: translateY(0) scale(1);
+      filter: blur(0);
+      pointer-events: auto;
+    }
+
+    /* Staggered Entrance for Child Elements */
+    .slide .anim {
+      opacity: 0;
+      transform: translateY(20px);
+      transition: opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1),
+                  transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .slide.active .anim {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .slide.active .d1 { transition-delay: 0.08s; }
+    .slide.active .d2 { transition-delay: 0.16s; }
+    .slide.active .d3 { transition-delay: 0.24s; }
+    .slide.active .d4 { transition-delay: 0.32s; }
+    .slide.active .d5 { transition-delay: 0.40s; }
+    .slide.active .d6 { transition-delay: 0.48s; }
+    .slide.active .d7 { transition-delay: 0.56s; }
+
+    /* Typography */
+    .eyebrow {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 2.6px;
+      text-transform: uppercase;
+      color: var(--neon-cyan);
+      margin-bottom: 12px;
+      text-shadow: 0 0 12px rgba(34, 211, 238, 0.4);
+    }
+
+    .hero-title {
+      font-family: 'Orbitron', sans-serif;
+      font-size: clamp(40px, 5.2vw, 68px);
+      font-weight: 800;
+      line-height: 1.08;
+      letter-spacing: 0.5px;
+      color: #ffffff;
+      margin-bottom: 18px;
+    }
+
+    .slide-heading {
+      font-family: 'Orbitron', sans-serif;
+      font-size: clamp(28px, 3.2vw, 44px);
+      font-weight: 800;
+      line-height: 1.15;
+      color: #ffffff;
+      margin-bottom: 26px;
+    }
+
+    .glow-green {
+      color: var(--neon-green);
+      text-shadow: 0 0 18px rgba(34, 255, 153, 0.52), 0 0 38px rgba(34, 255, 153, 0.22);
+    }
+
+    .subtitle {
+      font-size: clamp(15px, 1.45vw, 19px);
+      color: #cbd5e1;
+      line-height: 1.55;
+      max-width: 640px;
+      margin-bottom: 28px;
+    }
+
+    /* Glassmorphic HUD Card */
+    .glass-card {
+      background: var(--card-bg);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--card-border);
+      border-radius: 16px;
+      padding: 22px 24px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+      transition: border-color 0.28s ease, box-shadow 0.28s ease, transform 0.28s ease;
+    }
+
+    .glass-card:hover {
+      border-color: var(--card-border-hover);
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55), 0 0 22px rgba(34, 255, 153, 0.14);
+      transform: translateY(-2px);
+    }
+
+    /* Team Info Box on Slide 1 */
+    .team-card {
+      max-width: 490px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      font-size: 14px;
+      user-select: text;
+    }
+
+    .team-row {
+      display: flex;
+      gap: 8px;
+      align-items: baseline;
+    }
+
+    .team-label {
+      color: var(--neon-green);
+      font-weight: 600;
+      min-width: 108px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 13px;
+    }
+
+    .editable-field {
+      color: #e2e8f0;
+      outline: none;
+      border-bottom: 1px dashed rgba(34, 255, 153, 0.25);
+      padding: 1px 4px;
+      border-radius: 4px;
+      transition: background 0.2s, border-color 0.2s;
+      cursor: text;
+    }
+
+    .editable-field:focus {
+      background: rgba(34, 255, 153, 0.12);
+      border-bottom-color: var(--neon-green);
+    }
+
+    /* Grids */
+    .grid-4 {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 18px;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 20px;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 24px;
+      align-items: stretch;
+    }
+
+    .grid-demo {
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr 1fr;
+      gap: 20px;
+      align-items: stretch;
+    }
+
+    /* Card Content */
+    .card-icon {
+      font-size: 24px;
+      margin-bottom: 14px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 42px;
+      height: 42px;
+      border-radius: 10px;
+      background: rgba(34, 255, 153, 0.09);
+      border: 1px solid rgba(34, 255, 153, 0.2);
+    }
+
+    .card-title {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--neon-green);
+      margin-bottom: 8px;
+      letter-spacing: 0.2px;
+    }
+
+    .card-text {
+      font-size: 14px;
+      color: #cbd5e1;
+      line-height: 1.55;
+    }
+
+    /* Lists inside Glass Cards */
+    .hud-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+    }
+
+    .hud-list li {
+      position: relative;
+      padding-left: 18px;
+      font-size: 14.5px;
+      color: #e2e8f0;
+      line-height: 1.5;
+    }
+
+    .hud-list li::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      top: 8px;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--neon-green);
+      box-shadow: 0 0 8px var(--neon-green);
+    }
+
+    .hud-list.amber li::before {
+      background: var(--neon-amber);
+      box-shadow: 0 0 8px var(--neon-amber);
+    }
+
+    .hud-list.cyan li::before {
+      background: var(--neon-cyan);
+      box-shadow: 0 0 8px var(--neon-cyan);
+    }
+
+    /* Wiring Table & Demo Table */
+    .hud-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+      user-select: text;
+    }
+
+    .hud-table th {
+      text-align: left;
+      padding: 8px 10px;
+      color: var(--neon-cyan);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      border-bottom: 1px solid rgba(34, 211, 238, 0.24);
+    }
+
+    .hud-table td {
+      padding: 8px 10px;
+      color: #e2e8f0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    }
+
+    .hud-table tr:last-child td {
+      border-bottom: none;
+    }
+
+    .hud-table tr:hover td {
+      background: rgba(34, 255, 153, 0.06);
+    }
+
+    .pin-cell {
+      font-family: 'JetBrains Mono', monospace;
+      color: var(--neon-green);
+      font-weight: 600;
+      cursor: text;
+      border-radius: 4px;
+      outline: none;
+    }
+
+    .pin-cell:focus {
+      background: rgba(34, 255, 153, 0.16);
+      box-shadow: 0 0 0 1px var(--neon-green);
+    }
+
+    .table-tip {
+      margin-top: 12px;
+      font-size: 12px;
+      color: var(--text-muted);
+      font-style: italic;
+    }
+
+    /* Slide 5 Formula */
+    .formula-display {
+      margin-top: 18px;
+      font-family: 'Orbitron', sans-serif;
+      font-size: clamp(22px, 2.3vw, 32px);
+      font-weight: 700;
+      color: var(--neon-green);
+      text-shadow: 0 0 18px rgba(34, 255, 153, 0.45);
+      letter-spacing: 1px;
+    }
+
+    /* Slide 6 Tech Pills & Code */
+    .pill-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+
+    .tech-pill {
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--neon-cyan);
+      background: rgba(34, 211, 238, 0.1);
+      border: 1px solid rgba(34, 211, 238, 0.35);
+      box-shadow: 0 0 12px rgba(34, 211, 238, 0.12);
+    }
+
+    .code-card {
+      max-width: 720px;
+      position: relative;
+      padding: 22px 26px;
+      user-select: text;
+    }
+
+    .copy-btn {
+      position: absolute;
+      top: 16px;
+      right: 16px;
+      background: rgba(34, 255, 153, 0.12);
+      border: 1px solid rgba(34, 255, 153, 0.35);
+      color: var(--neon-green);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11.5px;
+      padding: 5px 11px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .copy-btn:hover {
+      background: rgba(34, 255, 153, 0.24);
+      box-shadow: 0 0 12px rgba(34, 255, 153, 0.3);
+    }
+
+    pre.code-block {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      line-height: 1.5;
+      color: #e2e8f0;
+      overflow: auto;
+      max-height: 62vh;
+    }
+
+    .tok-kw { color: #38bdf8; }
+    .tok-type { color: #22ff99; }
+    .tok-num { color: #fbbf24; }
+    .tok-str { color: #f472b6; }
+    .tok-cmt { color: #64748b; font-style: italic; }
+
+    /* Slide 7 Interactive Alert Simulator */
+    .sim-box {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      text-align: center;
+      transition: border-color 0.25s, box-shadow 0.25s;
+    }
+
+    .sim-box.alert-active {
+      border-color: rgba(255, 46, 85, 0.72);
+      box-shadow: 0 0 36px rgba(255, 46, 85, 0.28), inset 0 0 24px rgba(255, 46, 85, 0.08);
+    }
+
+    .sim-label {
+      font-size: 13.5px;
+      color: var(--text-muted);
+    }
+
+    .slider-wrap {
+      width: 100%;
+      max-width: 380px;
+    }
+
+    input[type="range"]#distSlider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 8px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, rgba(255, 46, 85, 0.65) 0%, rgba(255, 46, 85, 0.65) 18%, rgba(34, 255, 153, 0.35) 18%, rgba(34, 255, 153, 0.55) 100%);
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"]#distSlider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: var(--neon-green);
+      border: 2px solid #040b12;
+      box-shadow: 0 0 14px var(--neon-green);
+      cursor: grab;
+      transition: transform 0.15s, background 0.2s, box-shadow 0.2s;
+    }
+
+    input[type="range"]#distSlider.danger::-webkit-slider-thumb {
+      background: var(--neon-red);
+      box-shadow: 0 0 16px var(--neon-red);
+    }
+
+    .dist-readout {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 36px;
+      font-weight: 800;
+      color: var(--neon-green);
+      text-shadow: 0 0 16px rgba(34, 255, 153, 0.45);
+      transition: color 0.2s, text-shadow 0.2s;
+    }
+
+    .sim-box.alert-active .dist-readout {
+      color: var(--neon-red);
+      text-shadow: 0 0 18px rgba(255, 46, 85, 0.6);
+    }
+
+    .indicators-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 44px;
+      margin: 4px 0;
+    }
+
+    .led-bulb {
+      width: 66px;
+      height: 66px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #4a121f, #22060c);
+      border: 2px solid rgba(255, 46, 85, 0.35);
+      box-shadow: inset 0 0 14px rgba(0, 0, 0, 0.8);
+      transition: all 0.2s ease;
+    }
+
+    .sim-box.alert-active .led-bulb {
+      background: radial-gradient(circle at 35% 35%, #ff85a1, #ff2e55 58%, #b3002d);
+      border-color: #ff85a1;
+      box-shadow: 0 0 32px rgba(255, 46, 85, 0.95), 0 0 64px rgba(255, 46, 85, 0.55);
+      animation: ledPulse 0.6s infinite alternate;
+    }
+
+    @keyframes ledPulse {
+      from { transform: scale(1); filter: brightness(1); }
+      to { transform: scale(1.07); filter: brightness(1.25); }
+    }
+
+    .buzzer-icon {
+      font-size: 54px;
+      filter: grayscale(0.3) opacity(0.75);
+      transition: filter 0.2s;
+    }
+
+    .sim-box.alert-active .buzzer-icon {
+      filter: drop-shadow(0 0 18px rgba(251, 191, 36, 0.85)) opacity(1);
+      animation: bellShake 0.24s infinite;
+    }
+
+    @keyframes bellShake {
+      0% { transform: rotate(0deg); }
+      25% { transform: rotate(-14deg); }
+      50% { transform: rotate(0deg); }
+      75% { transform: rotate(14deg); }
+      100% { transform: rotate(0deg); }
+    }
+
+    .sim-status {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 13.5px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      color: var(--neon-green);
+      text-transform: uppercase;
+    }
+
+    .sim-box.alert-active .sim-status {
+      color: var(--neon-red);
+      text-shadow: 0 0 12px rgba(255, 46, 85, 0.6);
+    }
+
+    .sound-toggle {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11.5px;
+      color: var(--text-muted);
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      padding: 5px 12px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .sound-toggle.on {
+      color: var(--neon-green);
+      border-color: rgba(34, 255, 153, 0.45);
+      background: rgba(34, 255, 153, 0.1);
+    }
+
+    /* Slide 8 Radar Screen & Photo Upload Slots */
+    .radar-2d-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    #radar2d {
+      width: 100%;
+      max-width: 320px;
+      height: 185px;
+      border-radius: 10px;
+      background: rgba(2, 10, 16, 0.88);
+      border: 1px solid rgba(34, 255, 153, 0.2);
+    }
+
+    .upload-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      height: 100%;
+    }
+
+    .upload-slot {
+      flex: 1;
+      min-height: 120px;
+      border: 1.5px dashed rgba(34, 211, 238, 0.45);
+      border-radius: 14px;
+      background: rgba(7, 20, 31, 0.68);
+      backdrop-filter: blur(12px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      cursor: pointer;
+      overflow: hidden;
+      position: relative;
+      transition: border-color 0.25s, background 0.25s, box-shadow 0.25s;
+    }
+
+    .upload-slot:hover {
+      border-color: var(--neon-green);
+      background: rgba(12, 34, 48, 0.78);
+      box-shadow: 0 0 18px rgba(34, 255, 153, 0.18);
+    }
+
+    .upload-slot img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      position: absolute;
+      inset: 0;
+    }
+
+    .upload-label {
+      font-size: 13px;
+      color: var(--neon-cyan);
+      font-weight: 500;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      z-index: 1;
+      padding: 6px 12px;
+      border-radius: 8px;
+    }
+
+    .upload-slot.has-img .upload-label {
+      background: rgba(4, 11, 18, 0.75);
+      color: #ffffff;
+      font-size: 11px;
+      opacity: 0;
+      transition: opacity 0.2s;
+    }
+
+    .upload-slot.has-img:hover .upload-label {
+      opacity: 1;
+    }
+
+    .badge-on {
+      color: var(--neon-red);
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: 700;
+      text-shadow: 0 0 10px rgba(255, 46, 85, 0.55);
+    }
+
+    .badge-off {
+      color: var(--neon-green);
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: 700;
+    }
+
+    /* Slide 10 Closing */
+    .thank-you {
+      margin-top: 34px;
+      font-family: 'Orbitron', sans-serif;
+      font-size: clamp(36px, 4.6vw, 60px);
+      font-weight: 900;
+      color: var(--neon-green);
+      text-shadow: 0 0 24px rgba(34, 255, 153, 0.55), 0 0 50px rgba(34, 255, 153, 0.2);
+    }
+
+    .questions-sub {
+      margin-top: 6px;
+      font-size: 19px;
+      color: #cbd5e1;
+      font-weight: 500;
+    }
+
+    /* Bottom Navigation Bar (Matching Video) */
+    .nav-dock {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 8px 14px;
+      border-radius: 999px;
+      background: rgba(4, 14, 22, 0.72);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(34, 255, 153, 0.2);
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5);
+    }
+
+    .nav-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      border: 1px solid rgba(34, 255, 153, 0.35);
+      background: rgba(34, 255, 153, 0.08);
+      color: #e2e8f0;
+      font-size: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all 0.22s ease;
+    }
+
+    .nav-btn:hover:not(:disabled) {
+      background: rgba(34, 255, 153, 0.22);
+      border-color: var(--neon-green);
+      color: #ffffff;
+      box-shadow: 0 0 14px rgba(34, 255, 153, 0.45);
+      transform: scale(1.06);
+    }
+
+    .nav-btn:disabled {
+      opacity: 0.3;
+      cursor: default;
+    }
+
+    .dots {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 0 4px;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.4);
+      border: none;
+      cursor: pointer;
+      transition: all 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .dot:hover {
+      background: rgba(34, 255, 153, 0.7);
+    }
+
+    .dot.active {
+      width: 24px;
+      background: var(--neon-green);
+      box-shadow: 0 0 12px var(--neon-green);
+    }
+
+    /* Circuit SVG Wire Pulse Animation */
+    @keyframes dashFlow {
+      to { stroke-dashoffset: -28; }
+    }
+
+    .wire-flow {
+      stroke-dasharray: 6 8;
+      animation: dashFlow 1.2s linear infinite;
+    }
+
+    /* Responsive Adjustments */
+    @media (max-width: 960px) {
+      #stage { padding: 20px 20px 84px 20px; }
+      .slide { width: calc(100vw - 40px); overflow-y: auto; justify-content: flex-start; padding-top: 12px; }
+      .grid-4 { grid-template-columns: repeat(2, 1fr); }
+      .grid-3, .grid-2, .grid-demo { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="bg-canvas"></canvas>
+  <div class="vignette"></div>
+
+  <main id="stage">
+    <!-- SLIDE 1: TITLE -->
+    <section class="slide active" data-slide="0">
+      <div class="eyebrow anim d1">EMBEDDED SYSTEMS · MINI PROJECT</div>
+      <h1 class="hero-title anim d2">
+        Mini Arduino<br />
+        <span class="glow-green">Radar System</span>
+      </h1>
+      <p class="subtitle anim d3">
+        Ultrasonic object detection with a servo-scanning sensor, buzzer and LED alerts.
+      </p>
+      <div class="glass-card team-card anim d4">
+        <div class="team-row">
+          <span class="team-label">Team:</span>
+          <span class="editable-field" contenteditable="true">Pratik,Parth,Pratik,Piyush,Pranav,Pranav.  </span>
+        </div>
+        <div class="team-row">
+          <span class="team-label">Dept &amp; Class:</span>
+          <span class="editable-field" contenteditable="true">CE , B</span>
+        </div>
+        <div class="team-row">
+          <span class="team-label">Roll No.:</span>
+          <span class="editable-field" contenteditable="true">68,51,67,56,64,65. </span>
+        </div>
+        <div class="team-row">
+          <span class="team-label">College:</span>
+          <span class="editable-field" contenteditable="true">Nutan Maharashtra Institute Of Engineering & Technology</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 2: INTRODUCTION -->
+    <section class="slide" data-slide="1">
+      <div class="eyebrow anim d1">SLIDE 02</div>
+      <h2 class="slide-heading anim d2"><span class="glow-green">Introduction</span></h2>
+      <div class="grid-4">
+        <div class="glass-card anim d2">
+          <div class="card-icon">📡</div>
+          <div class="card-title">What is a radar?</div>
+          <p class="card-text">A system that sends out waves and reads the reflections to find an object's presence, distance and direction.</p>
+        </div>
+        <div class="glass-card anim d3">
+          <div class="card-icon">🔊</div>
+          <div class="card-title">Ultrasonic radar</div>
+          <p class="card-text">Uses high-frequency sound (40 kHz) instead of radio waves. Cheap, safe and ideal for short range.</p>
+        </div>
+        <div class="glass-card anim d4">
+          <div class="card-icon">🛰️</div>
+          <div class="card-title">Our project</div>
+          <p class="card-text">An HC-SR04 on an SG90 servo sweeps an area, measures distances and triggers a buzzer and LED.</p>
+        </div>
+        <div class="glass-card anim d5">
+          <div class="card-icon">🎯</div>
+          <div class="card-title">Purpose</div>
+          <p class="card-text">Learn sensing, actuation and serial data with a low-cost prototype of real detection systems.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 3: COMPONENTS REQUIRED -->
+    <section class="slide" data-slide="2">
+      <div class="eyebrow anim d1">SLIDE 03</div>
+      <h2 class="slide-heading anim d2">Components <span class="glow-green">Required</span></h2>
+      <div class="grid-4">
+        <div class="glass-card anim d1">
+          <div class="card-icon">🧠</div>
+          <div class="card-title">Arduino UNO</div>
+          <p class="card-text">ATmega328P brain of the system</p>
+        </div>
+        <div class="glass-card anim d2">
+          <div class="card-icon">📏</div>
+          <div class="card-title">HC-SR04</div>
+          <p class="card-text">Ultrasonic distance sensor</p>
+        </div>
+        <div class="glass-card anim d3">
+          <div class="card-icon">⚙️</div>
+          <div class="card-title">SG90 Servo</div>
+          <p class="card-text">Rotates the sensor for scanning</p>
+        </div>
+        <div class="glass-card anim d4">
+          <div class="card-icon">🔔</div>
+          <div class="card-title">Buzzer</div>
+          <p class="card-text">Audio warning</p>
+        </div>
+        <div class="glass-card anim d5">
+          <div class="card-icon">💡</div>
+          <div class="card-title">LED + 220Ω</div>
+          <p class="card-text">Visual warning, resistor limits current</p>
+        </div>
+        <div class="glass-card anim d6">
+          <div class="card-icon">⚡</div>
+          <div class="card-title">Breadboard &amp; wires</div>
+          <p class="card-text">Solder-free connections</p>
+        </div>
+        <div class="glass-card anim d7">
+          <div class="card-icon">🔌</div>
+          <div class="card-title">USB power</div>
+          <p class="card-text">5 V supply and programming</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 4: CIRCUIT DIAGRAM & CONNECTIONS -->
+    <section class="slide" data-slide="3">
+      <div class="eyebrow anim d1">SLIDE 04</div>
+      <h2 class="slide-heading anim d2">Circuit Diagram &amp; <span class="glow-green">Connections</span></h2>
+      <div class="grid-2">
+        <div class="glass-card anim d3" style="display:flex;align-items:center;justify-content:center;">
+          <svg viewBox="0 0 470 300" width="100%" style="max-height:290px;">
+            <defs>
+              <filter id="glowLine">
+                <feGaussianBlur stdDeviation="2.5" result="blur" />
+                <feMerge>
+                  <feMergeNode in="blur" />
+                  <feMergeNode in="SourceGraphic" />
+                </feMerge>
+              </filter>
+            </defs>
+            <!-- Arduino Block -->
+            <rect x="20" y="24" width="128" height="252" rx="14" fill="rgba(16, 185, 129, 0.14)" stroke="#22ff99" stroke-width="2" />
+            <text x="84" y="144" text-anchor="middle" fill="#22ff99" font-family="Orbitron, sans-serif" font-size="14" font-weight="700">ARDUINO</text>
+            <text x="84" y="166" text-anchor="middle" fill="#22ff99" font-family="Orbitron, sans-serif" font-size="14" font-weight="700">UNO</text>
+
+            <!-- Connecting Wires -->
+            <line x1="148" y1="64" x2="262" y2="64" stroke="#22d3ee" stroke-width="2.5" opacity="0.35" />
+            <line x1="148" y1="64" x2="262" y2="64" stroke="#22d3ee" stroke-width="2.5" class="wire-flow" filter="url(#glowLine)" />
+
+            <line x1="148" y1="126" x2="262" y2="126" stroke="#fbbf24" stroke-width="2.5" opacity="0.35" />
+            <line x1="148" y1="126" x2="262" y2="126" stroke="#fbbf24" stroke-width="2.5" class="wire-flow" filter="url(#glowLine)" />
+
+            <line x1="148" y1="186" x2="262" y2="186" stroke="#22ff99" stroke-width="2.5" opacity="0.35" />
+            <line x1="148" y1="186" x2="262" y2="186" stroke="#22ff99" stroke-width="2.5" class="wire-flow" filter="url(#glowLine)" />
+
+            <line x1="148" y1="244" x2="262" y2="244" stroke="#ff2e55" stroke-width="2.5" opacity="0.35" />
+            <line x1="148" y1="244" x2="262" y2="244" stroke="#ff2e55" stroke-width="2.5" class="wire-flow" filter="url(#glowLine)" />
+
+            <!-- Module Boxes -->
+            <rect x="262" y="34" width="188" height="60" rx="10" fill="rgba(34, 211, 238, 0.1)" stroke="#22d3ee" stroke-width="1.6" />
+            <text x="356" y="60" text-anchor="middle" fill="#f8fafc" font-family="Inter, sans-serif" font-size="14" font-weight="700">HC-SR04</text>
+            <text x="356" y="80" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="11.5">Trig D10 · Echo D11</text>
+
+            <rect x="262" y="104" width="188" height="44" rx="10" fill="rgba(251, 191, 36, 0.1)" stroke="#fbbf24" stroke-width="1.6" />
+            <text x="356" y="131" text-anchor="middle" fill="#f8fafc" font-family="Inter, sans-serif" font-size="14" font-weight="700">SG90 · D12</text>
+
+            <rect x="262" y="164" width="188" height="44" rx="10" fill="rgba(34, 255, 153, 0.1)" stroke="#22ff99" stroke-width="1.6" />
+            <text x="356" y="191" text-anchor="middle" fill="#f8fafc" font-family="Inter, sans-serif" font-size="14" font-weight="700">Buzzer · D8</text>
+
+            <rect x="262" y="222" width="188" height="44" rx="10" fill="rgba(255, 46, 85, 0.1)" stroke="#ff2e55" stroke-width="1.6" />
+            <text x="356" y="249" text-anchor="middle" fill="#f8fafc" font-family="Inter, sans-serif" font-size="14" font-weight="700">LED+220Ω · D7</text>
+          </svg>
+        </div>
+
+        <div class="glass-card anim d4">
+          <table class="hud-table">
+            <thead>
+              <tr>
+                <th>Part</th>
+                <th>Pin</th>
+                <th>Arduino</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>HC-SR04</td>
+                <td>VCC / GND</td>
+                <td class="pin-cell" contenteditable="true">5V / GND</td>
+              </tr>
+              <tr>
+                <td>HC-SR04</td>
+                <td>Trig / Echo</td>
+                <td class="pin-cell" contenteditable="true">D10 / D11</td>
+              </tr>
+              <tr>
+                <td>SG90</td>
+                <td>Signal</td>
+                <td class="pin-cell" contenteditable="true">D12</td>
+              </tr>
+              <tr>
+                <td>SG90</td>
+                <td>VCC / GND</td>
+                <td class="pin-cell" contenteditable="true">5V / GND</td>
+              </tr>
+              <tr>
+                <td>Buzzer</td>
+                <td>+ / -</td>
+                <td class="pin-cell" contenteditable="true">D8 / GND</td>
+              </tr>
+              <tr>
+                <td>LED</td>
+                <td>Anode via 220Ω</td>
+                <td class="pin-cell" contenteditable="true">D7</td>
+              </tr>
+              <tr>
+                <td>LED</td>
+                <td>Cathode</td>
+                <td class="pin-cell" contenteditable="true">GND</td>
+              </tr>
+            </tbody>
+          </table>
+          <p class="table-tip">Tip: click a pin cell to match your wiring.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 5: WORKING PRINCIPLE -->
+    <section class="slide" data-slide="4">
+      <div class="eyebrow anim d1">SLIDE 05</div>
+      <h2 class="slide-heading anim d2">Working <span class="glow-green">Principle</span></h2>
+      <div class="grid-2">
+        <div class="anim d3">
+          <div class="glass-card" style="display:flex;flex-direction:column;align-items:center;gap:12px;">
+            <canvas id="waveCanvas" width="460" height="190" style="width:100%;height:190px;border-radius:10px;"></canvas>
+            <div style="font-family:'JetBrains Mono',monospace;font-size:13px;color:#94a3b8;">
+              Trigger → wave → reflection → echo
+            </div>
+          </div>
+          <div class="formula-display">d = (t × 0.034) / 2</div>
+        </div>
+
+        <div class="glass-card anim d4" style="display:flex;align-items:center;">
+          <ul class="hud-list">
+            <li>Trig pin sends a 10 µs pulse, sensor emits 40 kHz sound</li>
+            <li>Wave hits an object and reflects back</li>
+            <li>Echo pin stays HIGH for the round-trip time</li>
+            <li>Distance = time × 0.034 ÷ 2 cm</li>
+            <li>Servo sweeps 15° → 165° and back, one reading per angle</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 6: SOFTWARE & PROGRAMMING -->
+    <section class="slide" data-slide="5">
+      <div class="eyebrow anim d1">SLIDE 06</div>
+      <h2 class="slide-heading anim d2">Software &amp; <span class="glow-green">Programming</span></h2>
+      <div class="pill-row anim d3">
+        <span class="tech-pill">Arduino IDE</span>
+        <span class="tech-pill">C++</span>
+        <span class="tech-pill">Servo.h</span>
+        <span class="tech-pill">Serial 9600 baud</span>
+      </div>
+      <div class="glass-card code-card anim d4">
+        <button class="copy-btn" id="copyCodeBtn" type="button">Copy Code</button>
+        <pre class="code-block" id="arduinoCode"><span class="tok-kw">#include</span> <span class="tok-str">&lt;Servo.h&gt;</span>
+<span class="tok-type">Servo</span> s; <span class="tok-kw">const int</span> trig=<span class="tok-num">10</span>, echo=<span class="tok-num">11</span>, buzzer=<span class="tok-num">8</span>, led=<span class="tok-num">7</span>;
+
+<span class="tok-kw">int</span> distanceCM(){
+  digitalWrite(trig, LOW);  delayMicroseconds(<span class="tok-num">5</span>);
+  digitalWrite(trig, HIGH); delayMicroseconds(<span class="tok-num">10</span>);
+  digitalWrite(trig, LOW);
+  <span class="tok-kw">return</span> pulseIn(echo, HIGH, <span class="tok-num">30000</span>) * <span class="tok-num">0.034</span> / <span class="tok-num">2</span>;  <span class="tok-cmt">// cm, 0 = no echo</span>
+}
+
+<span class="tok-kw">void</span> scan(<span class="tok-kw">int</span> a){
+  s.write(a); delay(<span class="tok-num">30</span>);
+  <span class="tok-kw">int</span> d = distanceCM();
+  <span class="tok-kw">bool</span> near = d &gt; <span class="tok-num">0</span> &amp;&amp; d &lt;= <span class="tok-num">20</span>;   <span class="tok-cmt">// alert within 20 cm</span>
+  digitalWrite(buzzer, near); digitalWrite(led, near);
+  Serial.print(a); Serial.print(<span class="tok-str">","</span>);
+  Serial.print(d); Serial.print(<span class="tok-str">"."</span>);
+}
+
+<span class="tok-kw">void</span> setup(){
+  pinMode(trig,OUTPUT); pinMode(echo,INPUT);
+  pinMode(buzzer,OUTPUT); pinMode(led,OUTPUT);
+  Serial.begin(<span class="tok-num">9600</span>); s.attach(<span class="tok-num">12</span>);
+}
+
+<span class="tok-kw">void</span> loop(){
+  <span class="tok-kw">for</span>(<span class="tok-kw">int</span> a=<span class="tok-num">15</span>; a&lt;=<span class="tok-num">165</span>; a++) scan(a);
+  <span class="tok-kw">for</span>(<span class="tok-kw">int</span> a=<span class="tok-num">165</span>; a&gt;=<span class="tok-num">15</span>; a--) scan(a);
+}</pre>
+      </div>
+    </section>
+
+    <!-- SLIDE 7: BUZZER & LED ALERT SYSTEM -->
+    <section class="slide" data-slide="6">
+      <div class="eyebrow anim d1">SLIDE 07</div>
+      <h2 class="slide-heading anim d2">Buzzer &amp; LED <span class="glow-green">Alert System</span></h2>
+      <div class="grid-2">
+        <div class="glass-card sim-box anim d3" id="simBox">
+          <div class="sim-label">Drag to move the object</div>
+          <div class="slider-wrap">
+            <input type="range" id="distSlider" min="4" max="100" value="74" />
+          </div>
+          <div class="dist-readout" id="distReadout">74 cm</div>
+          <div class="indicators-row">
+            <div class="led-bulb" title="LED Alert Indicator"></div>
+            <div class="buzzer-icon" title="Buzzer Audio Warning">🔔</div>
+          </div>
+          <div class="sim-status" id="simStatus">Area clear</div>
+          <button class="sound-toggle" id="soundToggle" type="button">🔇 Buzzer Sound: OFF</button>
+        </div>
+
+        <div class="glass-card anim d4" style="display:flex;align-items:center;">
+          <ul class="hud-list">
+            <li>Object closer than 20 cm → alert</li>
+            <li>Buzzer gives the audio warning</li>
+            <li>LED gives the visual warning</li>
+            <li>Both switch ON/OFF automatically</li>
+            <li>No manual control needed</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 8: OUTPUT & DEMONSTRATION -->
+    <section class="slide" data-slide="7">
+      <div class="eyebrow anim d1">SLIDE 08</div>
+      <h2 class="slide-heading anim d2">Output &amp; <span class="glow-green">Demonstration</span></h2>
+      <div class="grid-demo">
+        <div class="glass-card radar-2d-wrap anim d3">
+          <canvas id="radar2d" width="320" height="190"></canvas>
+          <div style="margin-top:12px;font-size:13.5px;color:#cbd5e1;font-weight:500;">Radar screen output</div>
+        </div>
+
+        <div class="upload-stack anim d4">
+          <label class="upload-slot" id="slot1">
+            <input type="file" accept="image/*" hidden data-slot="slot1" />
+            <span class="upload-label">1. The radar displays detected objects, their distances, and angles on a computer screen.</span>
+          </label>
+          <label class="upload-slot" id="slot2">
+            <input type="file" accept="image/*" hidden data-slot="slot2" />
+            <span class="upload-label">2. The servo motor rotates continuously, demonstrating real-time object detection within the sensor's range.</span>
+          </label>
+        </div>
+
+        <div class="glass-card anim d5">
+          <table class="hud-table">
+            <thead>
+              <tr>
+                <th>Angle</th>
+                <th>Distance</th>
+                <th>Alert</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>45°</td>
+                <td>15 cm</td>
+                <td><span class="badge-on">ON</span></td>
+              </tr>
+              <tr>
+                <td>90°</td>
+                <td>48 cm</td>
+                <td><span class="badge-off">OFF</span></td>
+              </tr>
+              <tr>
+                <td>130°</td>
+                <td>12 cm</td>
+                <td><span class="badge-on">ON</span></td>
+              </tr>
+              <tr>
+                <td>160°</td>
+                <td>110 cm</td>
+                <td><span class="badge-off">OFF</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 9: APPLICATIONS, ADVANTAGES & LIMITATIONS -->
+    <section class="slide" data-slide="8">
+      <div class="eyebrow anim d1">SLIDE 09</div>
+      <h2 class="slide-heading anim d2">Applications, Advantages &amp; <span class="glow-green">Limitations</span></h2>
+      <div class="grid-3">
+        <div class="glass-card anim d3">
+          <div class="card-title" style="display:flex;align-items:center;gap:8px;margin-bottom:14px;">
+            <span>🚀</span> Applications
+          </div>
+          <ul class="hud-list cyan">
+            <li>Obstacle detection</li>
+            <li>Robotics and automation</li>
+            <li>Parking assistance</li>
+            <li>Security and monitoring prototypes</li>
+          </ul>
+        </div>
+        <div class="glass-card anim d4">
+          <div class="card-title" style="display:flex;align-items:center;gap:8px;margin-bottom:14px;">
+            <span>✅</span> Advantages
+          </div>
+          <ul class="hud-list">
+            <li>Low cost, easy to build</li>
+            <li>Works in the dark</li>
+            <li>Automatic alerts</li>
+            <li>Open-source and expandable</li>
+          </ul>
+        </div>
+        <div class="glass-card anim d5">
+          <div class="card-title" style="display:flex;align-items:center;gap:8px;margin-bottom:14px;color:var(--neon-amber);">
+            <span>⚠️</span> Limitations
+          </div>
+          <ul class="hud-list amber">
+            <li>Short range (about 2–400 cm)</li>
+            <li>Soft or angled surfaces reflect poorly</li>
+            <li>Affected by temperature and noise</li>
+            <li>Narrow beam, slow scan</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 10: CONCLUSION & FUTURE SCOPE -->
+    <section class="slide" data-slide="9">
+      <div class="eyebrow anim d1">SLIDE 10</div>
+      <h2 class="slide-heading anim d2">Conclusion &amp; <span class="glow-green">Future Scope</span></h2>
+      <div class="grid-3">
+        <div class="glass-card anim d3">
+          <div class="card-title" style="display:flex;align-items:center;gap:8px;">
+            <span>📡</span> Outcome
+          </div>
+          <p class="card-text">A working radar that scans 15°–165°, measures distance and alerts within 20 cm.</p>
+        </div>
+        <div class="glass-card anim d4">
+          <div class="card-title" style="display:flex;align-items:center;gap:8px;">
+            <span>💡</span> Learned
+          </div>
+          <p class="card-text">Sensor interfacing, servo control, serial communication and embedded C++.</p>
+        </div>
+        <div class="glass-card anim d5">
+          <div class="card-title" style="display:flex;align-items:center;gap:8px;">
+            <span>🚀</span> Future
+          </div>
+          <ul class="hud-list" style="margin-top:8px;">
+            <li>Wireless monitoring (Bluetooth / Wi-Fi)</li>
+            <li>Better detection and smarter alerts</li>
+          </ul>
+        </div>
+      </div>
+      <div class="thank-you anim d6">Thank You!</div>
+      <div class="questions-sub anim d7">Questions?</div>
+    </section>
+  </main>
+
+  <!-- BOTTOM NAVIGATION DOCK -->
+  <nav class="nav-dock" aria-label="Slide Navigation">
+    <button class="nav-btn" id="prevBtn" type="button" aria-label="Previous slide">←</button>
+    <div class="dots" id="dotsContainer"></div>
+    <button class="nav-btn" id="nextBtn" type="button" aria-label="Next slide">→</button>
+  </nav>
+
+  <script>
+    /* ============================================================
+       1. SLIDE NAVIGATION & STATE
+       ============================================================ */
+    const slides = Array.from(document.querySelectorAll('.slide'));
+    const totalSlides = slides.length;
+    let currentSlide = 0;
+    let alertActiveGlobal = false;
+
+    const prevBtn = document.getElementById('prevBtn');
+    const nextBtn = document.getElementById('nextBtn');
+    const dotsContainer = document.getElementById('dotsContainer');
+
+    // Build progress dots
+    const dotEls = [];
+    for (let i = 0; i < totalSlides; i++) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'dot' + (i === 0 ? ' active' : '');
+      btn.title = 'Slide ' + (i + 1);
+      btn.setAttribute('aria-label', 'Go to slide ' + (i + 1));
+      btn.addEventListener('click', () => goToSlide(i));
+      dotsContainer.appendChild(btn);
+      dotEls.push(btn);
+    }
+
+    // Dramatic 3D Camera Angles per Slide [x, y, z, lookX, lookY, lookZ]
+    const cameraPresets = [
+      { pos: [0.6, 5.2, 10.6], look: [-1.1, -0.3, 0] },   // Slide 1: Hero angle
+      { pos: [-2.8, 7.2, 8.8], look: [0, -0.5, 0] },      // Slide 2: High sweeping left
+      { pos: [4.2, 4.4, 9.2],  look: [0.4, 0.2, 0] },     // Slide 3: Sensor focus right
+      { pos: [-1.2, 9.6, 5.2], look: [0, -0.4, 0] },      // Slide 4: Top-down schematic
+      { pos: [5.4, 3.6, 7.6],  look: [-0.6, 0.2, 0] },    // Slide 5: Low dynamic tilt
+      { pos: [-5.2, 4.8, 8.6], look: [1.0, -0.2, 0] },    // Slide 6: Side code backdrop
+      { pos: [2.8, 5.5, 8.4],  look: [-0.5, 0.1, 0] },    // Slide 7: Alert focus
+      { pos: [-3.4, 6.8, 7.4], look: [0.3, -0.4, 0] },    // Slide 8: Demo orbit
+      { pos: [1.4, 4.2, 10.2], look: [0, 0.1, 0] },       // Slide 9: Wide horizon
+      { pos: [-1.6, 5.8, 9.4], look: [0.2, -0.2, 0] }     // Slide 10: Closing glide
+    ];
+
+    function goToSlide(index) {
+      if (index < 0 || index >= totalSlides) return;
+      slides[currentSlide].classList.remove('active');
+      dotEls[currentSlide].classList.remove('active');
+      currentSlide = index;
+      slides[currentSlide].classList.add('active');
+      dotEls[currentSlide].classList.add('active');
+      prevBtn.disabled = currentSlide === 0;
+      nextBtn.disabled = currentSlide === totalSlides - 1;
+    }
+
+    prevBtn.disabled = true;
+    prevBtn.addEventListener('click', () => goToSlide(currentSlide - 1));
+    nextBtn.addEventListener('click', () => goToSlide(currentSlide + 1));
+
+    document.addEventListener('keydown', (e) => {
+      if (document.activeElement && document.activeElement.isContentEditable) return;
+      if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') {
+        e.preventDefault();
+        goToSlide(currentSlide + 1);
+      } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+        e.preventDefault();
+        goToSlide(currentSlide - 1);
+      }
+    });
+
+    /* ============================================================
+       2. SLIDE 6: COPY CODE BUTTON
+       ============================================================ */
+    const copyCodeBtn = document.getElementById('copyCodeBtn');
+    copyCodeBtn.addEventListener('click', () => {
+      const code = document.getElementById('arduinoCode').innerText;
+      navigator.clipboard?.writeText(code).catch(() => {});
+      copyCodeBtn.textContent = 'Copied!';
+      setTimeout(() => { copyCodeBtn.textContent = 'Copy Code'; }, 1600);
+    });
+
+    /* ============================================================
+       3. SLIDE 7: INTERACTIVE BUZZER & LED ALERT SIMULATOR
+       ============================================================ */
+    const distSlider = document.getElementById('distSlider');
+    const distReadout = document.getElementById('distReadout');
+    const simBox = document.getElementById('simBox');
+    const simStatus = document.getElementById('simStatus');
+    const soundToggle = document.getElementById('soundToggle');
+
+    let soundEnabled = false;
+    let audioCtx = null;
+    let lastBeepTime = 0;
+
+    soundToggle.addEventListener('click', () => {
+      soundEnabled = !soundEnabled;
+      soundToggle.classList.toggle('on', soundEnabled);
+      soundToggle.textContent = soundEnabled ? '🔊 Buzzer Sound: ON' : '🔇 Buzzer Sound: OFF';
+      if (soundEnabled && !audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) audioCtx = new AC();
+      }
+    });
+
+    function triggerBeep(dist) {
+      if (!soundEnabled || !audioCtx) return;
+      const now = performance.now();
+      const interval = Math.max(180, dist * 20);
+      if (now - lastBeepTime < interval) return;
+      lastBeepTime = now;
+      try {
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'square';
+        osc.frequency.value = 1850;
+        gain.gain.setValueAtTime(0.04, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.08);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.085);
+      } catch (_) {}
+    }
+
+    function updateSimulator() {
+      const val = parseInt(distSlider.value, 10);
+      distReadout.textContent = val + ' cm';
+      const isAlert = val < 20;
+      alertActiveGlobal = isAlert;
+      simBox.classList.toggle('alert-active', isAlert);
+      distSlider.classList.toggle('danger', isAlert);
+      simStatus.textContent = isAlert ? 'OBJECT DETECTED — ALERT ON' : 'Area clear';
+      if (isAlert) triggerBeep(val);
+    }
+
+    distSlider.addEventListener('input', updateSimulator);
+    setInterval(() => {
+      if (currentSlide === 6 && alertActiveGlobal && soundEnabled) {
+        triggerBeep(parseInt(distSlider.value, 10));
+      }
+    }, 120);
+
+    /* ============================================================
+       4. SLIDE 8: CLICK-TO-UPLOAD PHOTO SLOTS
+       ============================================================ */
+    document.querySelectorAll('.upload-slot input[type="file"]').forEach((input) => {
+      input.addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          const slot = document.getElementById(input.dataset.slot);
+          let img = slot.querySelector('img');
+          if (!img) {
+            img = document.createElement('img');
+            slot.prepend(img);
+          }
+          img.src = reader.result;
+          slot.classList.add('has-img');
+          slot.querySelector('.upload-label').textContent = 'Change photo';
+        };
+        reader.readAsDataURL(file);
+      });
+    });
+
+    /* ============================================================
+       5. SLIDE 5: ANIMATED ULTRASONIC WAVE REFLECTION CANVAS
+       ============================================================ */
+    const waveCanvas = document.getElementById('waveCanvas');
+    const waveCtx = waveCanvas.getContext('2d');
+    let wavePhase = 0;
+
+    function renderWaveDiagram() {
+      const w = waveCanvas.width;
+      const h = waveCanvas.height;
+      waveCtx.clearRect(0, 0, w, h);
+
+      // Subtle grid lines
+      waveCtx.strokeStyle = 'rgba(34, 255, 153, 0.06)';
+      waveCtx.lineWidth = 1;
+      for (let x = 20; x < w; x += 30) {
+        waveCtx.beginPath();
+        waveCtx.moveTo(x, 0);
+        waveCtx.lineTo(x, h);
+        waveCtx.stroke();
+      }
+
+      const sx = 68;
+      const sy = h / 2;
+      const ox = w - 68;
+
+      // Emitted waves (Cyan, moving right)
+      for (let i = 0; i < 4; i++) {
+        const p = (wavePhase + i * 0.25) % 1;
+        const r = 18 + p * (ox - sx - 26);
+        const alpha = Math.sin(p * Math.PI) * 0.85;
+        waveCtx.beginPath();
+        waveCtx.arc(sx + 10, sy, r, -0.45, 0.45);
+        waveCtx.strokeStyle = `rgba(34, 211, 238, ${alpha})`;
+        waveCtx.lineWidth = 2.6;
+        waveCtx.stroke();
+      }
+
+      // Reflected echo waves (Coral/Amber, moving left)
+      for (let i = 0; i < 3; i++) {
+        const p = (wavePhase + 0.5 + i * 0.33) % 1;
+        const r = 16 + p * (ox - sx - 26);
+        const alpha = Math.sin(p * Math.PI) * 0.72;
+        waveCtx.beginPath();
+        waveCtx.arc(ox - 10, sy, r, Math.PI - 0.42, Math.PI + 0.42);
+        waveCtx.strokeStyle = `rgba(255, 92, 66, ${alpha})`;
+        waveCtx.lineWidth = 2.2;
+        waveCtx.setLineDash([5, 4]);
+        waveCtx.stroke();
+        waveCtx.setLineDash([]);
+      }
+
+      // Sensor block (left)
+      waveCtx.shadowColor = '#22d3ee';
+      waveCtx.shadowBlur = 14;
+      waveCtx.fillStyle = '#22d3ee';
+      waveCtx.beginPath();
+      waveCtx.roundRect(sx - 16, sy - 22, 26, 44, 7);
+      waveCtx.fill();
+
+      // Target obstacle bar (right)
+      waveCtx.shadowColor = '#ff5c42';
+      waveCtx.shadowBlur = 16;
+      waveCtx.fillStyle = '#ff6347';
+      waveCtx.beginPath();
+      waveCtx.roundRect(ox - 6, sy - 48, 16, 96, 6);
+      waveCtx.fill();
+      waveCtx.shadowBlur = 0;
+
+      wavePhase = (wavePhase + 0.0075) % 1;
+    }
+
+    /* ============================================================
+       6. SLIDE 8: LIVE 2D PROCESSING-STYLE RADAR SCREEN
+       ============================================================ */
+    const radar2d = document.getElementById('radar2d');
+    const r2Ctx = radar2d.getContext('2d');
+    let sweepDeg = 15;
+    let sweepDir = 1;
+    const targets2D = [
+      { deg: 45, distFrac: 0.36 },
+      { deg: 130, distFrac: 0.28 }
+    ];
+
+    function renderRadar2D() {
+      const w = radar2d.width;
+      const h = radar2d.height;
+      const cx = w / 2;
+      const cy = h - 18;
+      const maxR = Math.min(w * 0.44, h - 32);
+
+      // Phosphor fade
+      r2Ctx.fillStyle = 'rgba(3, 12, 18, 0.18)';
+      r2Ctx.fillRect(0, 0, w, h);
+
+      // Concentric arcs
+      r2Ctx.strokeStyle = 'rgba(34, 255, 153, 0.35)';
+      r2Ctx.lineWidth = 1;
+      for (let i = 1; i <= 4; i++) {
+        r2Ctx.beginPath();
+        r2Ctx.arc(cx, cy, (maxR / 4) * i, Math.PI, 0);
+        r2Ctx.stroke();
+      }
+
+      // Angle lines
+      for (let deg = 0; deg <= 180; deg += 30) {
+        const rad = (deg * Math.PI) / 180;
+        r2Ctx.beginPath();
+        r2Ctx.moveTo(cx, cy);
+        r2Ctx.lineTo(cx + Math.cos(Math.PI - rad) * maxR, cy - Math.sin(rad) * maxR);
+        r2Ctx.stroke();
+      }
+
+      // Current sweep ray
+      const rad = (sweepDeg * Math.PI) / 180;
+      const ex = cx + Math.cos(Math.PI - rad) * maxR;
+      const ey = cy - Math.sin(rad) * maxR;
+
+      // Check if hitting a target
+      let hitTarget = null;
+      for (const t of targets2D) {
+        if (Math.abs(sweepDeg - t.deg) < 4.5) hitTarget = t;
+      }
+
+      if (hitTarget) {
+        const hx = cx + Math.cos(Math.PI - rad) * (maxR * hitTarget.distFrac);
+        const hy = cy - Math.sin(rad) * (maxR * hitTarget.distFrac);
+
+        r2Ctx.strokeStyle = '#22ff99';
+        r2Ctx.lineWidth = 2.2;
+        r2Ctx.beginPath();
+        r2Ctx.moveTo(cx, cy);
+        r2Ctx.lineTo(hx, hy);
+        r2Ctx.stroke();
+
+        r2Ctx.strokeStyle = '#ff2e55';
+        r2Ctx.lineWidth = 2.6;
+        r2Ctx.beginPath();
+        r2Ctx.moveTo(hx, hy);
+        r2Ctx.lineTo(ex, ey);
+        r2Ctx.stroke();
+
+        r2Ctx.fillStyle = '#ff2e55';
+        r2Ctx.beginPath();
+        r2Ctx.arc(hx, hy, 4.5, 0, Math.PI * 2);
+        r2Ctx.fill();
+      } else {
+        r2Ctx.strokeStyle = '#22ff99';
+        r2Ctx.lineWidth = 2.2;
+        r2Ctx.beginPath();
+        r2Ctx.moveTo(cx, cy);
+        r2Ctx.lineTo(ex, ey);
+        r2Ctx.stroke();
+      }
+
+      // Advance sweep 15° <-> 165°
+      sweepDeg += sweepDir * 1.15;
+      if (sweepDeg >= 165) { sweepDeg = 165; sweepDir = -1; }
+      if (sweepDeg <= 15) { sweepDeg = 15; sweepDir = 1; }
+    }
+
+    /* ============================================================
+       7. THREE.JS 3D RADAR WORLD (WITH FALLBACK)
+       ============================================================ */
+    const bgCanvas = document.getElementById('bg-canvas');
+    let mouseNX = 0, mouseNY = 0;
+
+    window.addEventListener('mousemove', (e) => {
+      mouseNX = (e.clientX / window.innerWidth - 0.5) * 2;
+      mouseNY = (e.clientY / window.innerHeight - 0.5) * 2;
+    });
+
+    function initThreeScene() {
+      const renderer = new THREE.WebGLRenderer({ canvas: bgCanvas, antialias: true, alpha: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+
+      const scene = new THREE.Scene();
+      scene.fog = new THREE.FogExp2(0x040b12, 0.032);
+
+      const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 120);
+      camera.position.set(0.6, 5.2, 10.6);
+
+      const currentLook = new THREE.Vector3(-1.1, -0.3, 0);
+
+      // Lighting
+      scene.add(new THREE.AmbientLight(0x88ccff, 0.55));
+      const keyLight = new THREE.DirectionalLight(0x22ff99, 1.1);
+      keyLight.position.set(5, 10, 6);
+      scene.add(keyLight);
+
+      const rimLight = new THREE.PointLight(0x22d3ee, 1.5, 25);
+      rimLight.position.set(-5, 4, 4);
+      scene.add(rimLight);
+
+      // Starfield particles
+      const starGeo = new THREE.BufferGeometry();
+      const starCount = 420;
+      const starPos = new Float32Array(starCount * 3);
+      const starCols = new Float32Array(starCount * 3);
+      for (let i = 0; i < starCount; i++) {
+        starPos[i * 3] = (Math.random() - 0.5) * 48;
+        starPos[i * 3 + 1] = (Math.random() - 0.5) * 28;
+        starPos[i * 3 + 2] = (Math.random() - 0.5) * 42 - 4;
+        const c = Math.random() > 0.45 ? new THREE.Color(0x22d3ee) : new THREE.Color(0xe2e8f0);
+        starCols[i * 3] = c.r;
+        starCols[i * 3 + 1] = c.g;
+        starCols[i * 3 + 2] = c.b;
+      }
+      starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+      starGeo.setAttribute('color', new THREE.BufferAttribute(starCols, 3));
+      const starMat = new THREE.PointsMaterial({
+        size: 0.14,
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.75
+      });
+      const stars = new THREE.Points(starGeo, starMat);
+      scene.add(stars);
+
+      // Radar Group
+      const radarGroup = new THREE.Group();
+      radarGroup.position.y = -1.1;
+      scene.add(radarGroup);
+
+      // Subtle translucent base disc
+      const baseDisc = new THREE.Mesh(
+        new THREE.CircleGeometry(6.0, 64),
+        new THREE.MeshBasicMaterial({
+          color: 0x06251c,
+          transparent: true,
+          opacity: 0.28,
+          side: THREE.DoubleSide
+        })
+      );
+      baseDisc.rotation.x = -Math.PI / 2;
+      radarGroup.add(baseDisc);
+
+      // Concentric glowing green radar rings
+      const ringRadii = [1.2, 2.4, 3.6, 4.8, 6.0];
+      ringRadii.forEach((r, idx) => {
+        const pts = [];
+        const segs = 96;
+        for (let i = 0; i <= segs; i++) {
+          const a = (i / segs) * Math.PI * 2;
+          pts.push(new THREE.Vector3(Math.cos(a) * r, 0.01, Math.sin(a) * r));
+        }
+        const geo = new THREE.BufferGeometry().setFromPoints(pts);
+        const mat = new THREE.LineBasicMaterial({
+          color: 0x16a34a,
+          transparent: true,
+          opacity: idx === ringRadii.length - 1 ? 0.85 : 0.48
+        });
+        radarGroup.add(new THREE.Line(geo, mat));
+      });
+
+      // Radial spoke lines
+      const spokePts = [];
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        spokePts.push(new THREE.Vector3(0, 0.01, 0));
+        spokePts.push(new THREE.Vector3(Math.cos(a) * 6.0, 0.01, Math.sin(a) * 6.0));
+      }
+      const spokeGeo = new THREE.BufferGeometry().setFromPoints(spokePts);
+      const spokeMat = new THREE.LineBasicMaterial({
+        color: 0x15803d,
+        transparent: true,
+        opacity: 0.42
+      });
+      radarGroup.add(new THREE.LineSegments(spokeGeo, spokeMat));
+
+      // Glowing Radar Sweep Wedge (gradient canvas texture)
+      const sweepCanvas = document.createElement('canvas');
+      sweepCanvas.width = 256;
+      sweepCanvas.height = 256;
+      const sCtx = sweepCanvas.getContext('2d');
+      const grad = sCtx.createLinearGradient(0, 0, 256, 0);
+      grad.addColorStop(0, 'rgba(34, 255, 153, 0.0)');
+      grad.addColorStop(0.6, 'rgba(34, 255, 153, 0.22)');
+      grad.addColorStop(1, 'rgba(34, 255, 153, 0.62)');
+      sCtx.fillStyle = grad;
+      sCtx.fillRect(0, 0, 256, 256);
+
+      const sweepGroup = new THREE.Group();
+      const wedgeGeo = new THREE.CircleGeometry(6.0, 32, 0, Math.PI * 0.24);
+      const wedgeMat = new THREE.MeshBasicMaterial({
+        color: 0x10b981,
+        transparent: true,
+        opacity: 0.34,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      });
+      const wedgeMesh = new THREE.Mesh(wedgeGeo, wedgeMat);
+      wedgeMesh.rotation.x = -Math.PI / 2;
+      wedgeMesh.position.y = 0.025;
+      sweepGroup.add(wedgeMesh);
+
+      // Leading glowing beam edge
+      const leadGeo = new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(0, 0.04, 0),
+        new THREE.Vector3(6.0, 0.04, 0)
+      ]);
+      const leadLine = new THREE.Line(
+        leadGeo,
+        new THREE.LineBasicMaterial({ color: 0x22ff99, transparent: true, opacity: 0.95 })
+      );
+      sweepGroup.add(leadLine);
+      radarGroup.add(sweepGroup);
+
+      // 3D HC-SR04 Ultrasonic Sensor Assembly
+      const sensorPivot = new THREE.Group();
+      sensorPivot.position.set(2.4, 1.35, -1.6);
+      radarGroup.add(sensorPivot);
+
+      const bodyGeo = new THREE.BoxGeometry(2.35, 1.05, 0.52);
+      const bodyMat = new THREE.MeshPhongMaterial({
+        color: 0x0e4d64,
+        emissive: 0x052836,
+        shininess: 90,
+        transparent: true,
+        opacity: 0.92
+      });
+      const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
+      sensorPivot.add(bodyMesh);
+
+      // Glowing cyan wireframe edges on PCB body
+      const edges = new THREE.EdgesGeometry(bodyGeo);
+      const edgeLines = new THREE.LineSegments(
+        edges,
+        new THREE.LineBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.9 })
+      );
+      bodyMesh.add(edgeLines);
+
+      // Two cylindrical ultrasonic transducer eyes (TX & RX)
+      const cylGeo = new THREE.CylinderGeometry(0.39, 0.39, 0.56, 32);
+      const cylMat = new THREE.MeshPhongMaterial({
+        color: 0x162630,
+        emissive: 0x07131a,
+        shininess: 120
+      });
+      const rimGeo = new THREE.TorusGeometry(0.39, 0.032, 12, 32);
+      const rimMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee });
+
+      [-0.58, 0.58].forEach((offsetX) => {
+        const cyl = new THREE.Mesh(cylGeo, cylMat);
+        cyl.rotation.x = Math.PI / 2;
+        cyl.position.set(offsetX, 0, 0.36);
+        sensorPivot.add(cyl);
+
+        const rim = new THREE.Mesh(rimGeo, rimMat);
+        rim.position.set(offsetX, 0, 0.64);
+        sensorPivot.add(rim);
+      });
+
+      // Glowing Red Target Spheres (Detected Blips)
+      const targetSpecs = [
+        { x: 1.5,  y: 0.45, z: -0.6, r: 0.24 },
+        { x: -1.8, y: 0.52, z: 1.4,  r: 0.21 },
+        { x: 0.3,  y: 0.40, z: -3.2, r: 0.16 },
+        { x: -3.2, y: 0.48, z: -1.8, r: 0.18 }
+      ];
+
+      const targets3D = targetSpecs.map((spec) => {
+        const group = new THREE.Group();
+        group.position.set(spec.x, spec.y, spec.z);
+
+        const core = new THREE.Mesh(
+          new THREE.SphereGeometry(spec.r, 24, 24),
+          new THREE.MeshBasicMaterial({ color: 0xff2e55 })
+        );
+        const halo = new THREE.Mesh(
+          new THREE.SphereGeometry(spec.r * 1.65, 24, 24),
+          new THREE.MeshBasicMaterial({
+            color: 0xff2e55,
+            transparent: true,
+            opacity: 0.24,
+            depthWrite: false
+          })
+        );
+        group.add(core);
+        group.add(halo);
+        radarGroup.add(group);
+        return {
+          group,
+          halo,
+          baseY: spec.y,
+          angle: Math.atan2(-spec.z, spec.x)
+        };
+      });
+
+      // Resize handler
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      // Animation loop
+      let t = 0;
+      function animate() {
+        requestAnimationFrame(animate);
+        t += 0.014;
+
+        // Rotate radar sweep continuously
+        sweepGroup.rotation.y = -t * 1.05;
+
+        // Oscillate 3D HC-SR04 sensor smoothly
+        sensorPivot.rotation.y = Math.sin(t * 0.85) * 1.15 - 0.45;
+        sensorPivot.position.y = 1.35 + Math.sin(t * 1.4) * 0.14;
+
+        // Subtle starfield drift
+        stars.rotation.y = t * 0.025;
+
+        // Pulse detected red spheres
+        const sweepNorm = ((-sweepGroup.rotation.y) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+        targets3D.forEach((tg, i) => {
+          const tgNorm = ((tg.angle) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+          const diff = Math.abs(sweepNorm - tgNorm);
+          const ping = (diff < 0.35 || diff > Math.PI * 2 - 0.35) ? 1.35 : 1.0;
+          const alertBoost = alertActiveGlobal ? 1.25 : 1.0;
+          const targetScale = ping * alertBoost;
+          tg.group.scale.lerp(new THREE.Vector3(targetScale, targetScale, targetScale), 0.12);
+          tg.group.position.y = tg.baseY + Math.sin(t * 2 + i * 1.5) * 0.08;
+        });
+
+        // Smooth camera fly-through to current slide preset + subtle mouse parallax
+        const preset = cameraPresets[currentSlide];
+        const desiredPos = new THREE.Vector3(
+          preset.pos[0] + mouseNX * 0.55,
+          preset.pos[1] - mouseNY * 0.35,
+          preset.pos[2]
+        );
+        camera.position.lerp(desiredPos, 0.055);
+
+        const desiredLook = new THREE.Vector3(preset.look[0], preset.look[1], preset.look[2]);
+        currentLook.lerp(desiredLook, 0.055);
+        camera.lookAt(currentLook);
+
+        renderer.render(scene, camera);
+
+        // Also update 2D animated diagrams on Slides 5 & 8
+        renderWaveDiagram();
+        renderRadar2D();
+      }
+      animate();
+    }
+
+    // Fallback 2D-projected 3D radar canvas if offline without Three.js
+    function initFallbackCanvas() {
+      const ctx = bgCanvas.getContext('2d');
+      function resize() {
+        bgCanvas.width = window.innerWidth;
+        bgCanvas.height = window.innerHeight;
+      }
+      resize();
+      window.addEventListener('resize', resize);
+
+      let angle = 0;
+      function loop() {
+        requestAnimationFrame(loop);
+        angle += 0.018;
+        const w = bgCanvas.width, h = bgCanvas.height;
+        ctx.clearRect(0, 0, w, h);
+
+        const cx = w * 0.55, cy = h * 0.62;
+        const rx = Math.min(w, h) * 0.44;
+        const ry = rx * 0.42;
+
+        // Concentric tilted rings
+        ctx.strokeStyle = 'rgba(22, 163, 74, 0.45)';
+        ctx.lineWidth = 1.4;
+        for (let i = 1; i <= 5; i++) {
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, (rx / 5) * i, (ry / 5) * i, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        // Sweep wedge
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.scale(1, ry / rx);
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.arc(0, 0, rx, angle - 0.6, angle);
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(34, 255, 153, 0.22)';
+        ctx.fill();
+        ctx.restore();
+
+        renderWaveDiagram();
+        renderRadar2D();
+      }
+      loop();
+    }
+
+    if (typeof window.THREE !== 'undefined') {
+      initThreeScene();
+    } else {
+      initFallbackCanvas();
+    }
+  </script>
+</body>
+</html>
